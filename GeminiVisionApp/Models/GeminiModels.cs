@@ -25,6 +25,7 @@ public class ImageAnalysisResult
     public long ElapsedMilliseconds { get; set; }
     public int ImageSizeBytes { get; set; }
     public string MimeType { get; set; } = string.Empty;
+    public List<DetectedObject> DetectedObjects { get; set; } = new();
 }
 
 /// <summary>
@@ -36,4 +37,13 @@ public class GeminiOptions
     public string ApiKey { get; set; } = string.Empty;
     public string DefaultModel { get; set; } = "gemini-3.8-flash";
     public string BaseUrl { get; set; } = "https://generativelanguage.googleapis.com/v1beta/models";
+}
+
+public class DetectedObject
+{
+    public string Name { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
+    public string Color { get; set; } = string.Empty;
+    public string Location { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
 }

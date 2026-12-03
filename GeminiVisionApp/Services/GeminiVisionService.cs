@@ -90,6 +90,17 @@ public class GeminiVisionService : IGeminiVisionService
             ? "Опиши подробно какво се вижда на това изображение на български език."
             : request.Prompt.Trim();
 
+        var promptForModel = $"""
+            {prompt}
+
+            Разпознай видимите обекти на изображението и върни само JSON масив.
+            Всеки елемент трябва да съдържа полетата:
+            name, category, color, location и description.
+            Ако стойността за цвят или позиция не може да се установи, използвай "неопределено".
+            Не включвай Markdown огради или текст извън JSON масива.
+            Ако няма разпознати обекти, върни [].
+            """.Trim();
+
         var base64Image = Convert.ToBase64String(request.ImageBytes);
 
         // Формиране на JSON payload за generateContent
@@ -101,7 +112,7 @@ public class GeminiVisionService : IGeminiVisionService
                 {
                     parts = new object[]
                     {
-                        new { text = prompt },
+                        new { text = promptForModel },
                         new
                         {
                             inline_data = new
@@ -110,6 +121,35 @@ public class GeminiVisionService : IGeminiVisionService
                                 data = base64Image
                             }
                         }
+                    }
+                }
+            },
+            generationConfig = new
+            {
+                responseMimeType = "application/json",
+                responseJsonSchema = new
+                {
+                    type = "array",
+                    items = new
+                    {
+                        type = "object",
+                        properties = new
+                        {
+                            name = new { type = "string" },
+                            category = new { type = "string" },
+                            color = new { type = "string" },
+                            location = new { type = "string" },
+                            description = new { type = "string" }
+                        },
+                        required = new[] 
+                        { 
+                            "name", 
+                            "category", 
+                            "color", 
+                            "location", 
+                            "description" 
+                        },
+                        additionalProperties = false
                     }
                 }
             }
@@ -158,20 +198,71 @@ public class GeminiVisionService : IGeminiVisionService
                 {
                     Success = false,
                     ModelUsed = model,
-                    PromptUsed = prompt,
+                    PromptUsed = promptForModel,
                     MimeType = mimeType,
                     ImageSizeBytes = request.ImageBytes.Length,
                     ElapsedMilliseconds = stopwatch.ElapsedMilliseconds,
-                    ErrorMessage = "Моделът не върна текстово описание в отговора."
+                    ErrorMessage = "Моделът не върна JSON масив с разпознати обекти."
                 };
             }
+
+            List<DetectedObject>? detectedObjects;
+
+            try
+            {
+                detectedObjects = JsonSerializer.Deserialize<List<DetectedObject>>(
+                    extractedText,
+                    new JsonSerializerOptions
+                    {
+                        PropertyNameCaseInsensitive = true
+                    });
+
+            }
+            catch (JsonException)
+            {
+                return new ImageAnalysisResult
+                {
+                    Success = false,
+                    ModelUsed = model,
+                    PromptUsed = promptForModel,
+                    MimeType = mimeType,
+                    ImageSizeBytes = request.ImageBytes.Length,
+                    ElapsedMilliseconds = stopwatch.ElapsedMilliseconds,
+                    ErrorMessage = "Отговорът на модела не е валиден JSON масив."
+                };
+
+            }
+
+            if (detectedObjects == null)
+            {
+                return new ImageAnalysisResult
+                {
+                    Success = false,
+                    ModelUsed = model,
+                    PromptUsed = promptForModel,
+                    MimeType = mimeType,
+                    ImageSizeBytes = request.ImageBytes.Length,
+                    ElapsedMilliseconds = stopwatch.ElapsedMilliseconds,
+                    ErrorMessage = "Неуспешно десериализиране на списъка с обекти."
+                };
+            }
+
+            var formattedJson = JsonSerializer.Serialize(
+                detectedObjects, 
+                new JsonSerializerOptions
+                {
+                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                    WriteIndented = true,
+                    Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                });
 
             return new ImageAnalysisResult
             {
                 Success = true,
-                Description = extractedText,
+                Description = formattedJson,
+                DetectedObjects = detectedObjects,
                 ModelUsed = model,
-                PromptUsed = prompt,
+                PromptUsed = promptForModel,
                 MimeType = mimeType,
                 ImageSizeBytes = request.ImageBytes.Length,
                 ElapsedMilliseconds = stopwatch.ElapsedMilliseconds
@@ -185,7 +276,7 @@ public class GeminiVisionService : IGeminiVisionService
             {
                 Success = false,
                 ModelUsed = model,
-                PromptUsed = prompt,
+                PromptUsed = promptForModel,
                 MimeType = mimeType,
                 ImageSizeBytes = request.ImageBytes.Length,
                 ElapsedMilliseconds = stopwatch.ElapsedMilliseconds,

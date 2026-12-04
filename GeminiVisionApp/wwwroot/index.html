@@ -333,22 +333,32 @@
                 <h2>1. Качване на снимка и настройка на заявката</h2>
                 <form id="visionForm">
                     <div class="form-group">
-                        <label for="imageInput">Изберете изображение (PNG, JPEG, WEBP) или генерирайте тестова фигура:</label>
-                        <div class="upload-zone" id="dropZone">
-                            <div>Плъзнете файл тук или изберете от компютъра</div>
-                            <input type="file" id="imageInput" name="image" accept="image/png,image/jpeg,image/webp,image/gif" />
-                        </div>
-                        <div class="sample-buttons">
-                            <button type="button" class="btn-sample" id="btnSampleArchitecture">Генерирай примерна схема: ИИ Архитектура</button>
-                            <button type="button" class="btn-sample" id="btnSampleShapes">Генерирай примерна снимка: Геометрични обекти</button>
+                        <label for="imageInput">Първо изображение:</label>
+                        <input type="file"
+                               id="imageInput"
+                               name="image"
+                               accept="image/png,image/jpeg,image/webp,image/gif" />
+
+                        <div class="preview-box">
+                            <span class="preview-placeholder" id="previewPlaceholder">
+                                Няма избрано първо изображение
+                            </span>
+                            <img id="imagePreview" alt="Преглед на първото изображение" />
                         </div>
                     </div>
 
                     <div class="form-group">
-                        <label>Преглед на избраното изображение:</label>
+                        <label for="imageInput2">Второ изображение:</label>
+                        <input type="file"
+                               id="imageInput2"
+                               name="image2"
+                               accept="image/png,image/jpeg,image/webp,image/gif" />
+
                         <div class="preview-box">
-                            <span class="preview-placeholder" id="previewPlaceholder">Все още не е избрано изображение</span>
-                            <img id="imagePreview" alt="Преглед на качената снимка" />
+                            <span class="preview-placeholder" id="previewPlaceholder2">
+                                Няма избрано второ изображение
+                            </span>
+                            <img id="imagePreview2" alt="Преглед на второто изображение" />
                         </div>
                     </div>
 
@@ -362,11 +372,11 @@
 
                     <div class="form-group">
                         <label for="promptInput">Текстово задание (Prompt) към ИИ модела:</label>
-                        <textarea id="promptInput" name="prompt">Опиши подробно какво се вижда на това изображение на български език. Посочи основните обекти, цветове, надписи и цялостния контекст.</textarea>
+                        <textarea id="promptInput" name="prompt">Сравни двете изображения. Посочи основните прилики и разлики във формите, цветовете, обектите и текста. Не добавяй детайли, които не се виждат.</textarea>
                     </div>
 
                     <button type="submit" class="btn-submit" id="analyzeBtn">
-                        <span>Анализирай изображението с Gemini AI</span>
+                        <span>Сравни двете изображения с Gemini AI</span>
                     </button>
                 </form>
             </div>
@@ -395,8 +405,11 @@
 
     <script>
         const imageInput = document.getElementById('imageInput');
+        const imageInput2 = document.getElementById('imageInput2');
         const imagePreview = document.getElementById('imagePreview');
+        const imagePreview2 = document.getElementById('imagePreview2');
         const previewPlaceholder = document.getElementById('previewPlaceholder');
+        const previewPlaceholder2 = document.getElementById('previewPlaceholder2');
         const visionForm = document.getElementById('visionForm');
         const analyzeBtn = document.getElementById('analyzeBtn');
         const statusBanner = document.getElementById('statusBanner');
@@ -419,11 +432,29 @@
                 previewPlaceholder.style.display = 'none';
             };
             reader.readAsDataURL(fileOrBlob);
+}
+
+        function showSecondPreview(file) { 
+            const reader = new FileReader();
+
+            reader.onload = (event) => {
+                imagePreview2.src = event.target.result;
+                imagePreview2.style.display = 'block';
+                previewPlaceholder2.style.display = 'none';
+            };
+
+            reader.readAsDataURL(file);
         }
 
         imageInput.addEventListener('change', () => {
             if (imageInput.files && imageInput.files[0]) {
                 showPreview(imageInput.files[0], imageInput.files[0].name);
+            }
+        });
+
+        imageInput2.addEventListener('change', () => {
+            if (imageInput2.files && imageInput2.files[0]) {
+                showSecondPreview(imageInput2.files[0]);
             }
         });
 
@@ -527,21 +558,27 @@
             }, 'image/png');
         }
 
-        document.getElementById('btnSampleArchitecture').addEventListener('click', () => generateSampleImage('architecture'));
-        document.getElementById('btnSampleShapes').addEventListener('click', () => generateSampleImage('shapes'));
+        document.getElementById('btnSampleArchitecture')
+            ?.addEventListener('click', () => generateSampleImage('architecture'));
+
+        document.getElementById('btnSampleShapes')
+            ?.addEventListener('click', () => generateSampleImage('shapes'));
 
         visionForm.addEventListener('submit', async (e) => {
             e.preventDefault();
 
-            const fileToSend = (imageInput.files && imageInput.files[0]) ? imageInput.files[0] : currentBlob;
-            if (!fileToSend) {
+            const firstFile = (imageInput.files && imageInput.files[0]) ? imageInput.files[0] : currentBlob;
+            const secondFile = (imageInput2.files && imageInput2.files[0]) ? imageInput2.files[0] : null;
+
+            if (!firstFile || !secondFile) {
                 statusBanner.className = 'status-banner error';
-                statusBanner.textContent = 'Моля, изберете изображение или натиснете бутона за генериране на примерна схема!';
+                statusBanner.textContent = 'Изберете и двете изображения, преди да изпратите заявката.';
                 return;
             }
 
             const formData = new FormData();
-            formData.append('image', fileToSend, currentFileName || 'upload.png');
+            formData.append('image', firstFile, currentFileName || firstFile.name);
+            formData.append('secondImage', secondFile, secondFile.name);
             formData.append('prompt', document.getElementById('promptInput').value);
             formData.append('model', document.getElementById('modelSelect').value);
 

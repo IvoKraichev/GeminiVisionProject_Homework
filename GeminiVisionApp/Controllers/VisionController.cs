@@ -23,6 +23,7 @@ public class VisionController : ControllerBase
     [HttpPost("analyze")]
     public async Task<ActionResult<ImageAnalysisResult>> Analyze(
         [FromForm] IFormFile? image,
+        [FromForm] IFormFile? secondImage,
         [FromForm] string? prompt,
         [FromForm] string? model,
         CancellationToken cancellationToken = default)
@@ -32,26 +33,43 @@ public class VisionController : ControllerBase
             return BadRequest(new ImageAnalysisResult
             {
                 Success = false,
-                ErrorMessage = "Моля, изберете и качете валидно изображение."
+                ErrorMessage = "Моля, изберете първото изображение."
             });
         }
 
-        using var memoryStream = new MemoryStream();
-        await image.CopyToAsync(memoryStream, cancellationToken);
+        if (secondImage == null || secondImage.Length == 0)
+        {
+            return BadRequest(new ImageAnalysisResult
+            {
+                Success = false,
+                ErrorMessage = "Моля, изберете и второто изображение."
+            });
+        }
+
+        await using var firstStream = new MemoryStream();
+        await image.CopyToAsync(firstStream, cancellationToken);
+
+        await using var secondStream = new MemoryStream();
+        await secondImage.CopyToAsync(secondStream, cancellationToken);
 
         var request = new ImageAnalysisRequest
         {
-            ImageBytes = memoryStream.ToArray(),
+            ImageBytes = firstStream.ToArray(),
             MimeType = string.IsNullOrWhiteSpace(image.ContentType) ? "image/png" : image.ContentType,
             FileName = image.FileName,
+
+            SecondImageBytes = secondStream.ToArray(),
+            SecondMimeType = string.IsNullOrWhiteSpace(secondImage.ContentType) ? "image/png" : secondImage.ContentType,
+            SecondFileName = secondImage.FileName,
+
             Prompt = string.IsNullOrWhiteSpace(prompt)
-                ? "Опиши подробно какво се вижда на това изображение на български език. Посочи основните обекти, цветове, текст и контекст."
-                : prompt,
-            ModelName = string.IsNullOrWhiteSpace(model) ? "gemini-3.8-flash" : model
+                ? "Сравни двете изображения и посочи приликите и разликите."
+                : prompt.Trim(),
+            ModelName = string.IsNullOrWhiteSpace(model) ? "gemini-3.8-flash" : model.Trim()
         };
 
-        _logger.LogInformation("Анализиране на изображение '{FileName}' ({Size} байта) с модел {Model}",
-            request.FileName, request.ImageBytes.Length, request.ModelName);
+        _logger.LogInformation("Сравняване на изображенията '{FirstFile}' и '{SecondFile}' с модел {Model}",
+            request.FileName, request.SecondFileName, request.ModelName);
 
         var result = await _visionService.AnalyzeImageAsync(request, cancellationToken);
         if (!result.Success)
